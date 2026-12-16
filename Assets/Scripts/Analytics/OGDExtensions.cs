@@ -7,10 +7,18 @@ namespace FieldDay {
     /// OpenGameData logger extensions.
     /// </summary>
     static public class OGDExtensions {
+        /// <summary>
+        /// The event standard's code for an event logged without an event_id.
+        /// Mirrors OGDLog.BeginEvent(string), which forwards to BeginEvent(9999, name).
+        /// Declared here rather than in the package so the logging module stays untouched.
+        /// </summary>
+        public const int UnknownEventId = 9999;
+
         internal enum JsonScopeType {
             None,
             Event,
             GameState,
+            GameSegment,
             UserData
         }
 
@@ -18,12 +26,18 @@ namespace FieldDay {
             private OGDLog m_Logger;
             private JsonBuilder m_Json;
             private string m_EventName;
+            private int m_EventId;
             private JsonScopeType m_Type;
 
-            internal JsonScope(OGDLog logger, JsonScopeType scopeType, string eventName, JsonBuilder json) {
+            internal JsonScope(OGDLog logger, JsonScopeType scopeType, string eventName, JsonBuilder json)
+                : this(logger, scopeType, UnknownEventId, eventName, json) {
+            }
+
+            internal JsonScope(OGDLog logger, JsonScopeType scopeType, int eventId, string eventName, JsonBuilder json) {
                 m_Logger = logger;
                 m_Type = scopeType;
                 m_EventName = eventName;
+                m_EventId = eventId;
                 m_Json = json;
 
                 json.Begin();
@@ -32,7 +46,7 @@ namespace FieldDay {
             public void Dispose() {
                 switch (m_Type) {
                     case JsonScopeType.Event: {
-                        m_Logger.Log(m_EventName, m_Json.End());
+                        m_Logger.Log(m_EventId, m_EventName, m_Json.End());
                         break;
                     }
                     case JsonScopeType.UserData: {
@@ -41,6 +55,10 @@ namespace FieldDay {
                     }
                     case JsonScopeType.GameState: {
                         m_Logger.GameState(m_Json.End());
+                        break;
+                    }
+                    case JsonScopeType.GameSegment: {
+                        m_Logger.GameSegment(m_Json.End());
                         break;
                     }
                 }
@@ -180,6 +198,18 @@ namespace FieldDay {
     
         static public JsonScope NewEvent(this OGDLog logger, string eventName, JsonBuilder jsonBuilder) {
             return new JsonScope(logger, JsonScopeType.Event, eventName, jsonBuilder);
+        }
+
+        /// <summary>
+        /// Begins an event carrying a standard event_id from the OGD event catalog
+        /// (see OGD.OGDEvents). Use this in preference to the name-only overload.
+        /// </summary>
+        static public JsonScope NewEvent(this OGDLog logger, int eventId, string eventName, JsonBuilder jsonBuilder) {
+            return new JsonScope(logger, JsonScopeType.Event, eventId, eventName, jsonBuilder);
+        }
+
+        static public JsonScope OpenGameSegment(this OGDLog logger, JsonBuilder jsonBuilder) {
+            return new JsonScope(logger, JsonScopeType.GameSegment, null, jsonBuilder);
         }
 
         static public JsonScope OpenGameState(this OGDLog logger, JsonBuilder jsonBuilder) {
