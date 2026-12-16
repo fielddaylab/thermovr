@@ -97,23 +97,40 @@ All 86 `NewEvent` call sites now carry a catalog code. Highlights:
 | `title_screen_closed` / `word_bank_closed` | 7501 | HideInterfaceElement |
 | `tool_locked` / `tool_unlocked` | 7504 / 7503 | Disable / EnableInterfaceElement |
 
-### `game_state` (per event, unchanged from the 1.0 migration)
+### `game_state` (per event, slimmed by the game_state diet)
 
-Written every `LateUpdate` by `AnalyticsService.UpdateAllGameState()`. Measured at **~5,080
-characters per event**: `seconds_from_launch`, `thermo_attributes` (Region, P, V, T, u, s, h, x),
-`headset` pos/rot, nine `slider_*` objects, the full `current_lab` tree (every section, every task,
-each with `AvailableTools` and `Prompts`), `current_section`, `current_task`, `play_score`,
-`tablet_mode` and `platform`.
+Written every `LateUpdate` by `AnalyticsService.UpdateAllGameState()`: `seconds_from_launch`,
+`thermo_attributes` (Region, P, V, T, u, s, h, x), `headset` pos/rot, nine `slider_*` objects,
+`current_lab`, `current_section`, `current_task`, `play_score`, `tablet_mode` and `platform`.
 
-### `game_segment` (per event, NEW)
+Computed at **1,261 characters per event** (serializer-accurate; see "Measured data cost").
+
+Three things were removed because they carried no information:
+
+| Removed | Why |
+|---|---|
+| `current_lab.Sections` | Always serialised as `[]` (14 chars). `m_GSLab` is assigned at exactly one site (`OnPreActivateLab`) via `LabInfoToLabLogData(..., includeSections: false)`, which sets `Sections = null`. |
+| `current_section.Tasks` | Always serialised as `[]` (11 chars). Both `game_state` assignment sites call `TopicInfoToSectionLogData(..., overrideTaskSections: true)`, which skips the task loop. |
+| `current_section.LabName`, `current_task.LabName` | Byte-identical to `current_lab.LabName` in the same payload (68 chars for this lab) — the lab name was paid three times per event. |
+
+What is **kept**, because it is player state rather than structure: `PercentComplete`,
+`IsActive`/`IsComplete` on lab, section and task, the section `Description`, and the active task's
+`Category`, `AvailableTools` and `Prompts`.
+
+Nothing analysts could previously reconstruct is lost. The full section and task tree, including
+each task's `AvailableTools` and `Prompts`, is still logged as `event_data` on `click_lab_mode`,
+`lab_menu_displayed`, `section_list_displayed`, `task_list_displayed`, `complete_section` and
+`complete_lab` — those call sites use `JsonConvert` and are untouched. Per-event rows join to that
+structure through `game_segment`.
+
+### `game_segment` (per event)
 
 ```json
 { "lab": 2, "section": 1, "task": 0 }
 ```
 
-Three small ints — the segment identity triple and nothing more. The human-readable lab, section
-and task names are already carried on every event inside `game_state`, so they are not duplicated
-here.
+Three small ints — the segment identity triple and nothing more. It is what makes the removals above
+safe: every event still states exactly which lab, section and task it belongs to.
 
 ### `player_history`
 
@@ -121,11 +138,31 @@ Not populated. The game already tracks lab progress per event inside `game_state
 
 ### Measured data cost
 
-Serializer-accurate computation (not a runtime capture) over a 769-event representative window:
-baseline 7,557,229 B -> enriched 7,612,597 B = **+0.73%**, far inside the 20% budget.
-`event_id` contributes **+0.00%** because the baseline already sent `"event_id":9999`.
+Serializer-accurate computation, **not** a runtime capture — there is no local Unity. Model built
+from `OGDLog.cs` (escape -> base64 -> `EscapePostData`) plus the game's own `JsonBuilder.cs`.
 
-> **Follow-up worth having (not in this PR):** the gate passes trivially only because the baseline
-> is already ~9.8 KB/event. Collapsing `current_lab.Sections` out of `game_state` — now that the
-> `lab`/`section`/`task` indices live in `game_segment` — would cut roughly 2.6 KB/event (~26%)
-> instead of adding 0.73%. That changes existing logging behaviour, so it needs a deliberate call.
+Representative session, unchanged across both rounds so the numbers stay comparable: a 60-second
+window at 72 fps = **769 events in 39 POSTs of 20**, dominated by `PositionTracker`'s
+`viewport_data` / `left_hand_data` / `right_hand_data` / `simulation_data` dumps (144 per channel).
+
+| Stage | total | per event | vs baseline |
+|---|---|---|---|
+| baseline (`OGD1.0` head) | 3,271,751 B | 4,254.6 B | — |
+| + enrichment (`event_id` + `game_segment`) | 3,327,119 B | 4,326.6 B | **+1.69%** |
+| + drop the empty `Sections[]` / `Tasks[]` | 3,297,443 B | 4,288.0 B | **+0.79%** |
+| + drop the duplicated `LabName` ×2 | 3,219,459 B | 4,186.6 B | **−1.60%** |
+
+The diet removes **−3.24%** relative to the enriched branch, and the full stack now lands
+**below** the original baseline. `event_id` contributes +0.00%, because the baseline already sent
+`"event_id":9999` for every event.
+
+Per-event `game_state` across the stack: 1,354 chars on PR #7 -> 1,329 after the empty arrays go
+-> 1,261 after the duplicate lab name goes.
+
+> **Correction to the enrichment round.** That round reported `game_state` at ~5,080 chars/event
+> and a +0.73% enrichment cost, on the assumption that `current_lab.Sections` and
+> `current_section.Tasks` were fully populated per event. They are not — both are empty arrays in
+> this build, and the real `game_state` is ~1,354 chars/event. The overstated denominator is what
+> made enrichment look cheaper than it is; the honest figure is **+1.69%**. It follows that the
+> hoped-for "~2.6 KB/event, ~26%" saving from dropping `Sections` does not exist: that array costs
+> 14 characters. The savings booked above are real but an order of magnitude smaller.
