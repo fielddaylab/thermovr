@@ -1,0 +1,99 @@
+name: Android Build
+
+# Minimal Android (Quest) build for sideload testing.
+#
+# Added with the OGD logger 1.0 migration because this branch line had no build
+# workflow at all, so there was no way to hand out a device build. It only
+# builds and uploads an APK as a workflow artifact -- it publishes nothing and
+# deploys nowhere.
+#
+# Download: Actions -> this run -> Artifacts -> thermovr-android-<sha>
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Free disk space
+        # A Unity Android build plus the editor image overruns the default runner disk.
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /swapfile
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /usr/local/lib/android/sdk/ndk "$AGENT_TOOLSDIRECTORY"
+          sudo apt-get clean
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Read editor version from ProjectVersion.txt
+        run: |
+          V=$(grep '^m_EditorVersion:' ProjectSettings/ProjectVersion.txt | awk '{print $2}')
+          echo "Unity $V"
+          echo "UNITY_VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Use Unity's debug keystore for this CI build
+        # The project is configured with androidUseCustomKeystore: 1 pointing at an
+        # in-project release keystore, whose passwords are NOT available as repo
+        # secrets. Without them Unity aborts with:
+        #   UnityException: Can not sign the application
+        #   Unable to sign the application; please provide passwords!
+        # This build exists only to hand out a sideloadable test APK, so the custom
+        # keystore is switched off FOR THE CI WORKSPACE ONLY (never committed) and
+        # Unity falls back to its debug keystore. A release build must restore this
+        # and supply the real passwords.
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path("ProjectSettings/ProjectSettings.asset")
+          s = p.read_text()
+          s2 = re.sub(r"^(\s*)androidUseCustomKeystore:\s*1\s*$",
+                      r"\1androidUseCustomKeystore: 0", s, flags=re.M)
+          assert s2 != s, "androidUseCustomKeystore: 1 not found"
+          p.write_text(s2)
+          print("androidUseCustomKeystore -> 0 (debug signing, CI workspace only)")
+          PY
+
+      - name: Cache Library folder
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Packages/packages-lock.json') }}
+          restore-keys: Library-Android-
+
+      - name: Build project
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          # Semantic versioning is disabled because the debug-keystore step above
+          # edits ProjectSettings.asset in the workspace, which makes the branch
+          # dirty and unity-builder then refuses: "Branch is dirty. Refusing to
+          # base semantic version on uncommitted changes". This build is a test
+          # artifact, not a release, so it needs no derived version number.
+          versioning: None
+
+      - name: Show build output
+        if: always()
+        run: ls -lR build || true
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: thermovr-android-${{ github.sha }}
+          path: build/Android
+          if-no-files-found: error
+          retention-days: 14
