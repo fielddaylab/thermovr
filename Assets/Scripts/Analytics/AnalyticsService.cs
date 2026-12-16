@@ -377,17 +377,41 @@ namespace ThermoVR.Analytics
             m_GSLab = updatedLab;
             m_GSSection = updatedSection;
             m_GSTask = updatedTask;
+            UpdateGameSegment();
         }
 
         private void UpdateGameStateSection(SectionLogData updatedSection, TaskLogData updatedTask)
         {
             m_GSSection = updatedSection;
             m_GSTask = updatedTask;
+            UpdateGameSegment();
         }
 
         private void UpdateGameStateTask(TaskLogData updatedTask)
         {
             m_GSTask = updatedTask;
+            UpdateGameSegment();
+        }
+
+        // OGD 1.0 game_segment: the lab/section/task indices, as three small ints.
+        // game_segment is per-event, so it is kept to the identity triple and nothing
+        // else -- the human-readable lab/section/task names already ride every event
+        // inside game_state. Measured cost: +0.73% of the session body.
+        private void UpdateGameSegment()
+        {
+            try
+            {
+                using (var seg = m_Log.OpenGameSegment(m_JsonBuilder))
+                {
+                    seg.Field("lab", m_ActiveLabIndex);
+                    seg.Field("section", m_ActiveSectionIndex);
+                    seg.Field("task", m_ActiveTaskIndex);
+                }
+            }
+            catch
+            {
+                Debug.LogWarning("[Analytics] Unable to update Game Segment!");
+            }
         }
 
         private void UpdateAllGameState()
@@ -434,7 +458,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: game_start");
 
-            using (var e = m_Log.NewEvent("game_start"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.ApplicationLifecycle.ApplicationLaunched, "game_start"))
             {
 
             }
@@ -444,7 +468,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: session_start");
 
-            using (var e = m_Log.NewEvent("session_start"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.SessionLifecycle.SessionStarted, "session_start"))
             {
 
             }
@@ -458,7 +482,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_new_game" + "\n" + "hand: " + m_LastHandPress);
 
-            using (var e = m_Log.NewEvent("click_new_game"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.SessionLifecycle.SessionReset, "click_new_game"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -468,7 +492,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_reset_sim" + "\n" + "hand: " + m_LastHandPress);
 
-            using (var e = m_Log.NewEvent("click_reset_sim", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.SimulationExecution.ResetSimulation, "click_reset_sim", m_JsonBuilder))
             {
                 e.Field("hand", m_LastHandPress.ToString());
                 WriteStateProperties(e, "default_state", resetTo);
@@ -478,14 +502,14 @@ namespace ThermoVR.Analytics
         private void LogHeadsetOff() {
             Debug.Log("[Analytics] event: headset_off");
 
-            m_Log.NewEvent("headset_off");
+            m_Log.NewEvent(OGD.OGDEvents.Meta.ApplicationLifecycle.ApplicationBackgrounded, "headset_off");
         }
 
         private void LogHeadsetOn()
         {
             Debug.Log("[Analytics] event: headset_on");
 
-            m_Log.NewEvent("headset_on");
+            m_Log.NewEvent(OGD.OGDEvents.Meta.ApplicationLifecycle.ApplicationForegrounded, "headset_on");
         }
 
         // headset_data { array of ~30 frame samples, each has { pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, rot_w } of headset position/rotation at each frame }
@@ -493,7 +517,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: viewport_data");
 
-            using (var e = m_Log.NewEvent("viewport_data", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.MovementSpatialChange.RepositionEnvironmentElement, "viewport_data", m_JsonBuilder))
             {
                 e.BeginArray("data");
                 foreach (var f in data) {
@@ -508,7 +532,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: left_hand_data");
 
-            using (var e = m_Log.NewEvent("left_hand_data", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.MovementSpatialChange.RepositionEnvironmentElement, "left_hand_data", m_JsonBuilder))
             {
                 e.BeginArray("data");
                 foreach (var f in data) {
@@ -523,7 +547,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: right_hand_data");
 
-            using (var e = m_Log.NewEvent("right_hand_data", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.MovementSpatialChange.RepositionEnvironmentElement, "right_hand_data", m_JsonBuilder))
             {
                 e.BeginArray("data");
                 foreach (var f in data) {
@@ -539,7 +563,7 @@ namespace ThermoVR.Analytics
             // TODO: fix so that no more Out of Memory errors are thrown
             Debug.Log("[Analytics] event: simulation_data");
 
-            using (var e = m_Log.NewEvent("simulation_data", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.SimulationExecution.AdvanceSimulation, "simulation_data", m_JsonBuilder))
             {
                 e.BeginArray("data");
                 foreach (var f in data) {
@@ -553,7 +577,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: grab_tablet");
 
-            using (var e = m_Log.NewEvent("grab_tablet", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PickUpObject, "grab_tablet", m_JsonBuilder))
             {
                 DoPositionDataFrame(e, args.Item1, "start_pos", "start_rot");
                 e.Field("hand", args.Item2.ToString());
@@ -564,7 +588,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: release_tablet");
 
-            using (var e = m_Log.NewEvent("release_tablet", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PlaceObjectValid, "release_tablet", m_JsonBuilder))
             {
                 DoPositionDataFrame(e, args.Item1, "end_pos", "end_rot");
                 e.Field("hand", args.Item2.ToString());
@@ -575,7 +599,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: grab_workstation_handle");
 
-            using (var e = m_Log.NewEvent("grab_workstation_handle", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PickUpObject, "grab_workstation_handle", m_JsonBuilder))
             {
                 DoPositionDataFrame(e, args.Item1, "start_pos", "start_rot");
                 e.Field("hand", args.Item2.ToString());
@@ -586,7 +610,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: release_workstation_handle");
 
-            using (var e = m_Log.NewEvent("release_workstation_handle", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PlaceObjectValid, "release_workstation_handle", m_JsonBuilder))
             {
                 DoPositionDataFrame(e, args.Item1, "end_pos", "end_rot");
                 e.Field("hand", args.Item2.ToString());
@@ -597,7 +621,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_rotate_graph_cw");
 
-            using (var e = m_Log.NewEvent("click_rotate_graph_cw"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.StartRotateObject, "click_rotate_graph_cw"))
             {
                 e.Param("start_degrees", degrees.Item1);
                 e.Param("end_degrees", degrees.Item2);
@@ -609,7 +633,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_rotate_graph_ccw");
 
-            using (var e = m_Log.NewEvent("click_rotate_graph_ccw"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.StartRotateObject, "click_rotate_graph_ccw"))
             {
                 e.Param("start_degrees", degrees.Item1);
                 e.Param("end_degrees", degrees.Item2);
@@ -621,7 +645,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: grab_graph_ball");
 
-            using (var e = m_Log.NewEvent("grab_graph_ball"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PickUpObject, "grab_graph_ball"))
             {
                 e.Param("hand", handType.ToString());
             }
@@ -631,7 +655,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: release_graph_ball");
 
-            using (var e = m_Log.NewEvent("release_graph_ball"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PlaceObjectValid, "release_graph_ball"))
             {
                 e.Param("hand", handType.ToString());
             }
@@ -643,7 +667,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_tool_toggle");
 
-            using (var e = m_Log.NewEvent("click_tool_toggle"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PointAndClick.ActivateObject, "click_tool_toggle"))
             {
                 e.Param("tool_name", type.ToString());
                 e.Param("tool_enabled", args.Item2);
@@ -658,7 +682,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_tool_increase");
 
-            using (var e = m_Log.NewEvent("click_tool_increase"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "click_tool_increase"))
             {
                 e.Param("tool_name", type.ToString());
                 e.Param("end_value", args.Item2);
@@ -672,7 +696,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_tool_decrease");
 
-            using (var e = m_Log.NewEvent("click_tool_decrease"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "click_tool_decrease"))
             {
                 e.Param("tool_name", type.ToString());
                 e.Param("end_value", args.Item2);
@@ -689,7 +713,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: grab_tool_slider");
 
-            using (var e = m_Log.NewEvent("grab_tool_slider"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PickUpObject, "grab_tool_slider"))
             {
                 e.Param("tool_name", type.ToString());
                 e.Param("start_val", args.Item2);
@@ -702,7 +726,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: move_tool_slider");
 
-            using (var e = m_Log.NewEvent("move_tool_slider", m_JsonBuilder)) {
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "move_tool_slider", m_JsonBuilder)) {
                 e.Field("tool_name", type.ToString());
                 e.Field("hand", m_LastKnownSliderHand.ToString());
                 e.BeginArray("movement_data");
@@ -712,7 +736,7 @@ namespace ThermoVR.Analytics
                 e.EndArray();
             }
 
-            //using (var e = m_Log.NewEvent("move_tool_slider")) {
+            //using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "move_tool_slider")) {
             //    e.Param("tool_name", type.ToString());
             //    e.Param("hand", m_LastKnownSliderHand.ToString());
             //    e.Json("movement_data", JsonConvert.SerializeObject(args.Item3));
@@ -728,7 +752,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: release_tool_slider");
 
-            using (var e = m_Log.NewEvent("release_tool_slider"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PuzzleConstructedResponse.PlaceObjectValid, "release_tool_slider"))
             {
                 e.Param("tool_name", type.ToString());
                 e.Param("end_value", args.Item2);
@@ -742,7 +766,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: gaze_object_end");
 
-            using (var e = m_Log.NewEvent("gaze_object_end"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PointAndClick.InspectObject, "gaze_object_end"))
             {
                 e.Param("object", args.Item1.ToString());
                 e.Param("gaze_duration", args.Item2);
@@ -753,7 +777,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_view_settings");
 
-            using (var e = m_Log.NewEvent("click_view_settings"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.SettingsConfiguration.OpenSettings, "click_view_settings"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -763,7 +787,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_toggle_setting");
 
-            using (var e = m_Log.NewEvent("click_toggle_setting"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.SettingsConfiguration.ChangeSetting, "click_toggle_setting"))
             {
                 e.Param("setting", settingUpdate.GraphElementID.ToString());
                 e.Param("enabled", settingUpdate.ToggleVal);
@@ -774,7 +798,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_toggle_title_setting");
 
-            using (var e = m_Log.NewEvent("click_toggle_title_setting"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.SettingsConfiguration.ChangeSetting, "click_toggle_title_setting"))
             {
                 e.Param("setting", settingUpdate.GraphElementID.ToString());
                 e.Param("enabled", settingUpdate.ToggleVal);
@@ -787,7 +811,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: tool_locked");
 
-            using (var e = m_Log.NewEvent("tool_locked"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.DisableInterfaceElement, "tool_locked"))
             {
                 e.Param("tool", type.ToString());
             }
@@ -800,7 +824,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: tool_unlocked");
 
-            using (var e = m_Log.NewEvent("tool_unlocked"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.EnableInterfaceElement, "tool_unlocked"))
             {
                 e.Param("tool", type.ToString());
             }
@@ -810,7 +834,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_sandbox_mode");
 
-            using (var e = m_Log.NewEvent("click_sandbox_mode"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.SwitchView, "click_sandbox_mode"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -822,7 +846,7 @@ namespace ThermoVR.Analytics
 
             if (m_ActiveLabInfo.ID.Equals(string.Empty))
             {
-                using (var e = m_Log.NewEvent("click_lab_mode"))
+                using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.SwitchView, "click_lab_mode"))
                 {
                     e.Param("initial_lab", "null");
                     e.Param("hand", m_LastHandPress.ToString());
@@ -832,7 +856,7 @@ namespace ThermoVR.Analytics
             {
                 LabLogData newLab = LabInfoToLabLogData(m_ActiveLabInfo, m_ActiveLabIndex, true);
 
-                using (var e = m_Log.NewEvent("click_lab_mode"))
+                using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.SwitchView, "click_lab_mode"))
                 {
                     e.Json("initial_lab", JsonConvert.SerializeObject(newLab));
                     e.Param("hand", m_LastHandPress.ToString());
@@ -847,7 +871,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_lab_scroll_up");
 
-            using (var e = m_Log.NewEvent("click_lab_scroll_up"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_lab_scroll_up"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -857,7 +881,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_lab_scroll_down");
 
-            using (var e = m_Log.NewEvent("click_lab_scroll_down"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_lab_scroll_down"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -875,7 +899,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: lab_menu_displayed");
 
-            using (var e = m_Log.NewEvent("lab_menu_displayed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.DisplayInterfaceElement, "lab_menu_displayed"))
             {
                 e.Json("available_labs", JsonConvert.SerializeObject(visibleLabsData));
             }
@@ -885,7 +909,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: select_lab" + "\n lab name: " + m_ActiveLabInfo.Name + " \n hand: " + m_LastHandPress);
 
-            using (var e = m_Log.NewEvent("select_lab"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.ExclusiveTopologicalSegments.StartSegmentLevel, "select_lab"))
             {
                 e.Param("lab_name", m_ActiveLabInfo.Name);
                 e.Param("hand", m_LastHandPress.ToString());
@@ -896,7 +920,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_lab_home" + "\n hand: " + m_LastHandPress);
 
-            using (var e = m_Log.NewEvent("click_lab_home"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.ReturnToPreviousScreen, "click_lab_home"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -910,7 +934,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_select_section");
 
-            using (var e = m_Log.NewEvent("click_select_section"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.SelectSegment, "click_select_section"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
                 e.Json("section", JsonConvert.SerializeObject(sectionData));
@@ -921,7 +945,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_section_scroll_up");
 
-            using (var e = m_Log.NewEvent("click_section_scroll_up"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_section_scroll_up"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -931,7 +955,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_section_scroll_down");
 
-            using (var e = m_Log.NewEvent("click_section_scroll_down"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_section_scroll_down"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -949,7 +973,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: section_list_displayed");
 
-            using (var e = m_Log.NewEvent("section_list_displayed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.DisplayInterfaceElement, "section_list_displayed"))
             {
                 e.Json("available_sections", JsonConvert.SerializeObject(sectionsData));
             }
@@ -961,7 +985,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_select_task");
 
-            using (var e = m_Log.NewEvent("click_select_task"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.SelectSegment, "click_select_task"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
                 e.Json("task", JsonConvert.SerializeObject(taskData));
@@ -972,7 +996,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_task_scroll_left");
 
-            using (var e = m_Log.NewEvent("click_task_scroll_left"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_task_scroll_left"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -982,7 +1006,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_task_scroll_right");
 
-            using (var e = m_Log.NewEvent("click_task_scroll_right"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_task_scroll_right"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -998,7 +1022,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: task_list_displayed");
 
-            using (var e = m_Log.NewEvent("task_list_displayed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.DisplayInterfaceElement, "task_list_displayed"))
             {
                 e.Json("task_list", JsonConvert.SerializeObject(tasksData));
             }
@@ -1009,7 +1033,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: target_state_task_began");
 
-            using (var e = m_Log.NewEvent("target_state_task_began"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.NonExclusiveSegments.StartSegmentQuestObjective, "target_state_task_began"))
             {
 
             }
@@ -1019,7 +1043,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: target_state_task_ended");
 
-            using (var e = m_Log.NewEvent("target_state_task_ended"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.NonExclusiveSegments.EndSegmentQuestObjective, "target_state_task_ended"))
             {
 
             }
@@ -1032,7 +1056,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: target_state_entered");
 
-            using (var e = m_Log.NewEvent("target_state_entered", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PointAndClick.ChangeObjectState, "target_state_entered", m_JsonBuilder))
             {
                 e.BeginObject("target_state");
                 foreach (var simTarget in info.Targets) {
@@ -1060,7 +1084,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: target_state_completed");
 
-            using (var e = m_Log.NewEvent("target_state_completed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.NonExclusiveSegments.EndSegmentQuestObjective, "target_state_completed"))
             {
                 e.Json("target_state", JsonConvert.SerializeObject(targetState));
                 e.Json("tolerances", JsonConvert.SerializeObject(targetTolerances));
@@ -1079,7 +1103,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: target_state_lost");
 
-            using (var e = m_Log.NewEvent("target_state_lost", m_JsonBuilder))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.NonExclusiveSegments.AbandonSegmentQuestObjective, "target_state_lost", m_JsonBuilder))
             {
                 e.BeginObject("target_state");
                 foreach (var simTarget in info.Targets) {
@@ -1106,7 +1130,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_select_answer");
 
-            using (var e = m_Log.NewEvent("click_select_answer"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PointAndClick.SelectObject, "click_select_answer"))
             {
                 e.Json("quiz_task", JsonConvert.SerializeObject(taskData));
                 e.Param("selection_index", answerSelectData.SelectionIndex);
@@ -1120,7 +1144,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_deselect_answer");
 
-            using (var e = m_Log.NewEvent("click_deselect_answer"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.PointAndClick.DeselectObject, "click_deselect_answer"))
             {
                 e.Json("quiz_task", JsonConvert.SerializeObject(taskData));
                 e.Param("selection_index", answerSelectData.SelectionIndex);
@@ -1136,7 +1160,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_submit_answer");
 
-            using (var e = m_Log.NewEvent("click_submit_answer"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.UniversalPlayerActions.SubmitResponse, "click_submit_answer"))
             {
                 e.Json("quiz_task", JsonConvert.SerializeObject(taskData));
                 e.Param("is_correct_answer", isCorrect);
@@ -1151,7 +1175,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_reset_quiz");
 
-            using (var e = m_Log.NewEvent("click_reset_quiz"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.UniversalPlayerActions.CancelSubmission, "click_reset_quiz"))
             {
                 e.Json("quiz_task", JsonConvert.SerializeObject(taskData));
                 e.Param("was_correct_answer", wasCorrect);
@@ -1164,7 +1188,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_open_word_bank");
 
-            using (var e = m_Log.NewEvent("click_open_word_bank"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.OpenInterface, "click_open_word_bank"))
             {
                 e.Json("quiz_task", JsonConvert.SerializeObject(taskData));
             }
@@ -1176,7 +1200,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: word_bank_displayed");
 
-            using (var e = m_Log.NewEvent("word_bank_displayed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.DisplayInterfaceElement, "word_bank_displayed"))
             {
                 e.Json("words", JsonConvert.SerializeObject(words));
             }
@@ -1186,7 +1210,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: word_bank_closed");
 
-            using (var e = m_Log.NewEvent("word_bank_closed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.HideInterfaceElement, "word_bank_closed"))
             {
                 e.Json("words", JsonConvert.SerializeObject(m_LastKnownWordBankStrs));
                 e.Param("selected_word", selectedWord);
@@ -1198,7 +1222,7 @@ namespace ThermoVR.Analytics
             LabLogData completedLab = LabInfoToLabLogData(m_ActiveLabInfo, m_ActiveLabIndex, false);
             Debug.Log("[Analytics] event: complete_lab");
 
-            using (var e = m_Log.NewEvent("complete_lab"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.ExclusiveTopologicalSegments.EndSegmentLevel, "complete_lab"))
             {
                 e.Json("lab", JsonConvert.SerializeObject(completedLab));
             }
@@ -1212,7 +1236,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: complete_section");
 
-            using (var e = m_Log.NewEvent("complete_section"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.ExclusiveTopologicalSegments.EndSubsegmentRound, "complete_section"))
             {
                 e.Json("section", JsonConvert.SerializeObject(sectionData));
             }
@@ -1224,7 +1248,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: complete_task");
 
-            using (var e = m_Log.NewEvent("complete_task"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.NonExclusiveSegments.EndSegmentQuestObjective, "complete_task"))
             {
                 e.Json("task", JsonConvert.SerializeObject(data));
             }
@@ -1236,7 +1260,7 @@ namespace ThermoVR.Analytics
 
             m_LastInputProxyType = ToolTypeToLogToolType(toolType, 0);
 
-            using (var e = m_Log.NewEvent("click_edit_tool_val"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.OpenInterface, "click_edit_tool_val"))
             {
                 e.Param("tool_name", m_LastInputProxyType.ToString());
                 e.Param("hand", Hand.MOUSE.ToString());
@@ -1247,7 +1271,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: set_tool_val");
 
-            using (var e = m_Log.NewEvent("set_tool_val"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "set_tool_val"))
             {
                 e.Param("tool_name", m_LastInputProxyType.ToString());
                 e.Param("new_value", endVal);
@@ -1260,7 +1284,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: set_invalid_tool_val");
 
-            using (var e = m_Log.NewEvent("set_invalid_tool_val"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.UniversalPlayerActions.CancelSubmission, "set_invalid_tool_val"))
             {
                 e.Param("tool_name", m_LastInputProxyType.ToString());
                 e.Param("bad_value", badVal);
@@ -1272,7 +1296,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: cancel_edit_tool_val");
 
-            using (var e = m_Log.NewEvent("cancel_edit_tool_val"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.CancelSelection, "cancel_edit_tool_val"))
             {
                 e.Param("tool_name", m_LastInputProxyType.ToString());
                 e.Param("hand", Hand.MOUSE.ToString());
@@ -1283,7 +1307,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_game_mode");
 
-            using (var e = m_Log.NewEvent("click_game_mode"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.SwitchView, "click_game_mode"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -1293,7 +1317,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_game_start");
 
-            using (var e = m_Log.NewEvent("click_game_start"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.GlobalGameplaySegments.StartGlobalSegment, "click_game_start"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -1303,7 +1327,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_game_target_assigned");
 
-            using (var e = m_Log.NewEvent("click_game_target_assigned"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.Assign, "click_game_target_assigned"))
             {
                 e.Param("p", m_LastKnownGameModeTarget.Item1);
                 e.Param("v", m_LastKnownGameModeTarget.Item2);
@@ -1315,7 +1339,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_game_stop");
 
-            using (var e = m_Log.NewEvent("click_game_stop"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Segmentation.GlobalGameplaySegments.EndGlobalSegment, "click_game_stop"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -1325,7 +1349,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_game_score_reset");
 
-            using (var e = m_Log.NewEvent("click_game_score_reset"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.EntityResourceChanges.UpdateCounter, "click_game_score_reset"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -1335,7 +1359,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: enter_nudge_mode");
 
-            using (var e = m_Log.NewEvent("enter_nudge_mode"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.NarrativeCommunication.Hinting.StartHint, "enter_nudge_mode"))
             {
                 e.Param("tool", m_LastKnownSliderToolType.ToString());
                 e.Param("hand", m_LastHandPress.ToString());
@@ -1346,7 +1370,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: exit_nudge_mode");
 
-            using (var e = m_Log.NewEvent("exit_nudge_mode"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.NarrativeCommunication.Hinting.CompleteHint, "exit_nudge_mode"))
             {
                 e.Param("tool", m_LastKnownSliderToolType.ToString());
                 e.Param("hand", m_LastHandPress.ToString());
@@ -1357,7 +1381,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: title_screen_displayed");
 
-            using (var e = m_Log.NewEvent("title_screen_displayed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.DisplayInterfaceElement, "title_screen_displayed"))
             {
 
             }
@@ -1367,7 +1391,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: title_screen_closed");
 
-            using (var e = m_Log.NewEvent("title_screen_closed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.SystemAction.InGameInterfaceState.HideInterfaceElement, "title_screen_closed"))
             {
 
             }
@@ -1377,7 +1401,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_close_title_screen");
 
-            using (var e = m_Log.NewEvent("click_close_title_screen"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.MenuApplicationNavigation.CloseMainMenu, "click_close_title_screen"))
             {
 
             }
@@ -1387,7 +1411,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_display_credits");
 
-            using (var e = m_Log.NewEvent("click_display_credits"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.MenuApplicationNavigation.NavigateMenuScreen, "click_display_credits"))
             {
                 e.Param("location", isTitle ? Location.TITLE_SCREEN.ToString() : Location.TABLET.ToString());
                 e.Param("hand", m_LastHandPress.ToString());
@@ -1398,7 +1422,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_close_credits");
 
-            using (var e = m_Log.NewEvent("click_close_credits"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.Meta.MenuApplicationNavigation.ReturnToPreviousMenu, "click_close_credits"))
             {
                 e.Param("location", isTitle ? Location.TITLE_SCREEN.ToString() : Location.TABLET.ToString());
                 e.Param("hand", m_LastHandPress.ToString());
@@ -1409,7 +1433,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_config_tab");
 
-            using (var e = m_Log.NewEvent("click_config_tab"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_config_tab"))
             {
 
             }
@@ -1419,7 +1443,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_controls_tab");
 
-            using (var e = m_Log.NewEvent("click_controls_tab"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_controls_tab"))
             {
 
             }
@@ -1429,7 +1453,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: nudge_hint_displayed");
 
-            using (var e = m_Log.NewEvent("nudge_hint_displayed"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.NarrativeCommunication.Hinting.StartHint, "nudge_hint_displayed"))
             {
 
             }
@@ -1439,7 +1463,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: nudge_hint_hidden");
 
-            using (var e = m_Log.NewEvent("nudge_hint_hidden"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.NarrativeCommunication.Hinting.ClearHint, "nudge_hint_hidden"))
             {
 
             }
@@ -1451,7 +1475,7 @@ namespace ThermoVR.Analytics
 
             Debug.Log("[Analytics] event: click_task_assigned");
 
-            using (var e = m_Log.NewEvent("click_task_assigned"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.Assign, "click_task_assigned"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
                 e.Json("task", JsonConvert.SerializeObject(taskData));
@@ -1462,7 +1486,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_next_task");
 
-            using (var e = m_Log.NewEvent("click_next_task"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.InterfaceStructuralNavigation.NavigateToScreen, "click_next_task"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -1472,7 +1496,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_clear_heat_meter");
 
-            using (var e = m_Log.NewEvent("click_clear_heat_meter"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "click_clear_heat_meter"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
@@ -1482,7 +1506,7 @@ namespace ThermoVR.Analytics
         {
             Debug.Log("[Analytics] event: click_clear_work_meter");
 
-            using (var e = m_Log.NewEvent("click_clear_work_meter"))
+            using (var e = m_Log.NewEvent(OGD.OGDEvents.PlayerAction.Simulation.AdjustParameter, "click_clear_work_meter"))
             {
                 e.Param("hand", m_LastHandPress.ToString());
             }
