@@ -1892,9 +1892,10 @@ namespace ThermoVR.Analytics
         // TopicInfoToSectionLogData(..., overrideTaskSections: true), which skips the task
         // loop, so this array serialised as a literal "[]" on every event. The active task
         // itself is still written in full as game_state.current_task.
+        // LabName is deliberately omitted: it is byte-identical to
+        // game_state.current_lab.LabName in the same payload, on every event.
         static private unsafe void DoSectionLogData(OGDExtensions.JsonScope scope, in SectionLogData data) {
             scope.Field("Index", data.Index)
-                .Field("LabName", data.LabName)
                 .Field("Description", data.Description)
                 .Field("IsComplete", data.IsComplete)
                 .Field("IsActive", data.IsActive);
@@ -1915,8 +1916,8 @@ namespace ThermoVR.Analytics
         }
 
         static private unsafe void DoTaskLogData(OGDExtensions.JsonScope scope, in TaskLogData data) {
+            // LabName omitted: identical to game_state.current_lab.LabName.
             scope.Field("Category", data.Category.ToString())
-                .Field("LabName", data.LabName)
                 .Field("Index", data.Index)
                 .Field("IsActive", data.IsActive)
                 .Field("IsComplete", data.IsComplete);
