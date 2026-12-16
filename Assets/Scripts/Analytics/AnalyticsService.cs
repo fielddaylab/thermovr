@@ -1864,29 +1864,22 @@ namespace ThermoVR.Analytics
             scope.EndObject();
         }
 
+        // OGD 1.0 game_state diet: the "Sections" array is NOT written here.
+        // m_GSLab is assigned at exactly one site -- OnPreActivateLab, via
+        // LabInfoToLabLogData(info, index, includeSections: false) -- which sets
+        // LabLogData.Sections = null, so this array serialised as a literal "[]" on
+        // every event. The lab/section/task identity it was meant to convey now rides
+        // every event in game_segment, and the full section tree is still logged as
+        // event_data on click_lab_mode / lab_menu_displayed / complete_lab.
         static private unsafe void DoLabLogData(OGDExtensions.JsonScope scope, in LabLogData data) {
             scope.Field("Index", data.Index)
                 .Field("LabName", data.LabName)
                 .Field("LabAuthor", data.LabAuthor)
                 .Field("PercentComplete", data.PercentComplete, 3)
                 .Field("IsActive", data.IsActive);
-
-            scope.BeginArray("Sections");
-            if (data.Sections != null) {
-                foreach (var section in data.Sections) {
-                    WriteSectionLogData(scope, section);
-                }
-            }
-            scope.EndArray();
         }
 
         #region SectionLogData
-
-        static private unsafe void WriteSectionLogData(OGDExtensions.JsonScope scope, in SectionLogData data) {
-            scope.BeginObject();
-            DoSectionLogData(scope, data);
-            scope.EndObject();
-        }
 
         static private unsafe void WriteSectionLogData(OGDExtensions.JsonScope scope, string fieldName, in SectionLogData data) {
             scope.BeginObject(fieldName);
@@ -1894,20 +1887,18 @@ namespace ThermoVR.Analytics
             scope.EndObject();
         }
 
+        // OGD 1.0 game_state diet: the "Tasks" array is NOT written here, for the same
+        // reason as Sections above. Both game_state assignment sites call
+        // TopicInfoToSectionLogData(..., overrideTaskSections: true), which skips the task
+        // loop, so this array serialised as a literal "[]" on every event. The active task
+        // itself is still written in full as game_state.current_task.
+        // LabName is deliberately omitted: it is byte-identical to
+        // game_state.current_lab.LabName in the same payload, on every event.
         static private unsafe void DoSectionLogData(OGDExtensions.JsonScope scope, in SectionLogData data) {
             scope.Field("Index", data.Index)
-                .Field("LabName", data.LabName)
                 .Field("Description", data.Description)
                 .Field("IsComplete", data.IsComplete)
                 .Field("IsActive", data.IsActive);
-
-            scope.BeginArray("Tasks");
-            if (data.Tasks != null) {
-                foreach (var task in data.Tasks) {
-                    WriteTaskLogData(scope, task);
-                }
-            }
-            scope.EndArray();
         }
 
         #endregion // SectionLogData
@@ -1924,15 +1915,9 @@ namespace ThermoVR.Analytics
             }
         }
 
-        static private unsafe void WriteTaskLogData(OGDExtensions.JsonScope scope, in TaskLogData data) {
-            scope.BeginObject();
-            DoTaskLogData(scope, data);
-            scope.EndObject();
-        }
-        
         static private unsafe void DoTaskLogData(OGDExtensions.JsonScope scope, in TaskLogData data) {
+            // LabName omitted: identical to game_state.current_lab.LabName.
             scope.Field("Category", data.Category.ToString())
-                .Field("LabName", data.LabName)
                 .Field("Index", data.Index)
                 .Field("IsActive", data.IsActive)
                 .Field("IsComplete", data.IsComplete);
